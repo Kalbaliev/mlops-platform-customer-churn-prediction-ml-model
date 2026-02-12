@@ -1,0 +1,42 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "MLflow Database",
+      "Group": "MLOps Databases",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "mlflow",
+      "Username": "mlops_user",
+      "Password": "mlops2024",
+      "SSLMode": "prefer",
+      "Comment": "MLflow experiment tracking and model registry database",
+      "SavePassword": true
+    },
+    
+    "2": {
+      "Name": "Gitea Database",
+      "Group": "MLOps Databases",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "gitea",
+      "Username": "gitea_user",
+      "Password": "gitea2024",
+      "SSLMode": "prefer",
+      "Comment": "Gitea Git server database",
+      "SavePassword": true
+    },
+
+    "3": {
+      "Name": "Churn Database",
+      "Group": "MLOps Databases",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "churn_db",
+      "Username": "mlops_user",
+      "Password": "mlops2024",
+      "SSLMode": "prefer",
+      "Comment": "Churn prediction model training database",
+      "SavePassword": true
+    }
+  }
+}

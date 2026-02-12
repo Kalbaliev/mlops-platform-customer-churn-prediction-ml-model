@@ -1,0 +1,41 @@
+# Environment variables
+.env
+
+# Docker volumes and data
+gitea/
+jenkins_home/
+postgres_data/
+pgadmin_data/
+minio_data/
+registry_data/
+
+# SSH keys
+prod/home/.ssh/id_*
+test/home/.ssh/id_*
+*.pem
+*.key
+
+# Kubeconfig files
+kubeconfig
+*-kubeconfig.yaml
+*.kubeconfig
+
+# Backup files
+backup/
+backup.sql
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.swp
+*~

@@ -1,0 +1,89 @@
+pipeline {
+    agent any
+
+    environment {
+        REGISTRY = 'localhost:5002'
+        IMAGE_NAME = 'mlops-serving-v8'
+        TEST_HOST = 'test_user@172.28.0.8'
+        PROD_HOST = 'prod_user@172.28.0.7'
+    
+        SSH_CREDENTIALS_ID = 'jenkins_pk'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                cleanWs()
+                checkout scm: [
+                    $class: 'GitSCM',
+                    branches: scm.branches,
+                    extensions: [
+                        [$class: 'CleanBeforeCheckout'],
+                        [$class: 'CloneOption', depth: 1, noTags: false, shallow: true]
+                    ],
+                    userRemoteConfigs: scm.userRemoteConfigs
+                ]
+            }
+        }
+
+        stage('Check Syntax') {
+            steps {
+                sh 'find src -name "*.py" -exec python3 -m py_compile {} \\;'
+            }
+        }
+
+        stage('Build Image') {
+            steps {
+                sh "docker build -t ${env.REGISTRY}/${env.IMAGE_NAME}:latest ."
+            }
+        }
+
+        stage('Push to Registry') {
+            steps {
+                sh "docker push ${env.REGISTRY}/${env.IMAGE_NAME}:latest"
+            }
+        }
+
+        stage('Deploy to Test') {
+            when {
+                expression {
+                    def b = env.GIT_BRANCH ?: ''
+                    return b != 'main' && b != 'origin/main'
+                }
+            }
+            steps {
+                sshagent(credentials: ['jenkins_pk']) {
+                    sh """
+                        scp -o StrictHostKeyChecking=no k8s/deployment.yaml ${env.TEST_HOST}:/tmp/deployment.yaml
+                        ssh -o StrictHostKeyChecking=no ${env.TEST_HOST} '
+                            kubectl apply -f /tmp/deployment.yaml
+                            kubectl rollout restart deployment/mlops-serving-deployment -n default
+                            echo "Deployment restart initiated"
+                        '
+                    """
+                }
+            }
+        }
+
+        stage('Deploy to Prod') {
+            when {
+                expression {
+                    def b = env.GIT_BRANCH ?: ''
+                    return b == 'main' || b == 'origin/main'
+                }
+            }
+            steps {
+                sshagent(credentials: ['jenkins_pk']) {
+                    sh """
+                        scp -o StrictHostKeyChecking=no k8s/deployment.yaml ${env.PROD_HOST}:/tmp/deployment.yaml
+                        ssh -o StrictHostKeyChecking=no ${env.PROD_HOST} '
+                            kubectl apply -f /tmp/deployment.yaml
+                            kubectl rollout restart deployment/mlops-serving-deployment -n default
+                            echo "Deployment restart initiated"
+                        '
+                    """
+                }
+            }
+        }
+    }
+}

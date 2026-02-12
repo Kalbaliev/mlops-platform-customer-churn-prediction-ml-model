@@ -1,0 +1,94 @@
+# ML Serving Configuration
+
+# Server Configuration
+server:
+  host: 0.0.0.0
+  port: 8011
+  workers: 4
+  reload: false
+  log_level: info
+
+# MLflow Configuration
+mlflow:
+  tracking_uri: http://172.28.0.4:5000
+  model_name: churn_classifier
+  model_stage: Production  # Production, Staging, None
+
+# Database Configuration (for scoring history)
+database:
+  host: 172.28.0.2
+  port: 5432
+  database: churn_db
+  user: mlops_user
+  password: mlops2024
+  table: churn_data  # Training data table for reference data
+  scoring_table: scoring_history
+  performance_table: model_performance
+
+# Feature Configuration
+features:
+  categorical:
+    - gender
+    - partner
+    - dependents
+    - phone_service
+    - multiple_lines
+    - internet_service
+    - online_security
+    - online_backup
+    - device_protection
+    - tech_support
+    - streaming_tv
+    - streaming_movies
+    - contract
+    - paperless_billing
+    - payment_method
+  
+  numerical:
+    - tenure
+    - monthly_charges
+    - total_charges
+    - senior_citizen
+  
+  target: churn
+
+# Drift Detection
+drift:
+  enabled: true
+  threshold: 0.25
+  reference_data_path: /app/data/reference_data.csv
+  min_samples: 100
+
+# Performance Monitoring
+monitoring:
+  enabled: true
+  performance_threshold: 0.70
+  min_samples_for_check: 100
+  alert_on_drift: true
+  alert_on_performance_drop: true
+
+# Inference Configuration
+inference:
+  batch_size_limit: 10000
+  timeout_seconds: 300
+  return_probabilities: true
+
+# Reference data path for drift detection
+drift:
+  enabled: true
+  threshold: 0.25
+  reference_data_path: data/reference_data.csv
+  min_samples: 100
+
+# Retraining Configuration (for drift threshold)
+retraining:
+  drift_threshold: 0.25
+  performance_threshold: 0.70
+  min_samples_for_check: 500
+
+# Jenkins Configuration (for triggering retraining)
+jenkins:
+  url: http://172.28.0.6:8080
+  user: admin
+  token: "your-jenkins-token"  # Set via JENKINS_TOKEN env var
+  training_job: mlops-ci-cd/mlops-training/main

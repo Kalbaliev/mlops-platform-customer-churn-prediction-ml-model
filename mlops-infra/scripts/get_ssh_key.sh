@@ -1,0 +1,1 @@
+docker exec -u jenkins mlops_jenkins sh -c 'echo "Public key:" && cat ~/.ssh/id_rsa'

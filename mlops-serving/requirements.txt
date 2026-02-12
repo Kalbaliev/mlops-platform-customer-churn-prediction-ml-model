@@ -1,0 +1,37 @@
+# FastAPI and Server
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic[email]
+
+# Authentication
+pyjwt==2.10.1
+bcrypt==4.0.1
+passlib==1.7.4
+
+# ML Libraries
+pandas
+numpy
+scikit-learn
+xgboost
+mlflow==2.17.2
+scipy
+boto3
+
+# Database
+psycopg2-binary
+
+# Configuration
+PyYAML
+python-dotenv
+
+# Utilities
+requests
+sqlalchemy
+sqlmodel
+
+# LLM and Explainability
+langchain
+langchain-google-genai
+google-generativeai
+shap

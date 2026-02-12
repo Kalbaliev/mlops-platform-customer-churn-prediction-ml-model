@@ -1,0 +1,366 @@
+networks:
+  mlops-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  postgres_data:
+  pgadmin_data:
+  minio_data:
+  jenkins_home:
+  gitea_data:
+  registry_data:
+
+services:
+  # ========================================
+  # Database Services
+  # ========================================
+  postgres:
+    image: postgres:15
+    container_name: mlops_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.2
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    env_file:
+      - .env
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: mlops_pgadmin
+    restart: always
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+    ports:
+      - "5050:80"
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.3
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    entrypoint: >
+      /bin/sh -c "
+      /entrypoint.sh &
+      sleep 10 &&
+      mkdir -p /var/lib/pgadmin/storage/mlops_admin &&
+      cp /pgadmin4/servers.json /var/lib/pgadmin/storage/mlops_admin/servers.json &&
+      chmod 600 /var/lib/pgadmin/storage/mlops_admin/servers.json &&
+      wait
+      "
+
+  # ========================================
+  # Object Storage (S3-compatible)
+  # ========================================
+  minio:
+    image: minio/minio:RELEASE.2024-10-13T13-34-11Z
+    container_name: mlops_minio
+    restart: always
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.9
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY}
+    command: server /data --console-address ':9001' --address ':9000'
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    env_file:
+      - .env
+
+  # MinIO Client - Create bucket
+  mc:
+    image: minio/mc:RELEASE.2024-10-29T15-34-59Z
+    container_name: mlops_mc
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.11
+    depends_on:
+      minio:
+        condition: service_healthy
+    env_file:
+      - .env
+    entrypoint: >
+      /bin/sh -c "
+      sleep 5;
+      /usr/bin/mc alias set minio http://minio:9000 ${AWS_ACCESS_KEY_ID} ${AWS_SECRET_ACCESS_KEY};
+      /usr/bin/mc mb minio/${S3_MLFLOW_BUCKET} --ignore-existing;
+      /usr/bin/mc anonymous set download minio/${S3_MLFLOW_BUCKET};
+      exit 0;
+      "
+
+  # ========================================
+  # MLflow Server
+  # ========================================
+  mlflow:
+    build: ./mlflow
+    image: mlops_mlflow:latest
+    container_name: mlops_mlflow
+    restart: always
+    ports:
+      - "5001:5000"
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.4
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      - MLFLOW_S3_ENDPOINT_URL=${MLFLOW_S3_ENDPOINT_URL}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+    command: >
+      mlflow server
+      --backend-store-uri postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      --default-artifact-root s3://${S3_MLFLOW_BUCKET}/
+      --artifacts-destination s3://${S3_MLFLOW_BUCKET}/
+      --serve-artifacts
+      --host 0.0.0.0
+      --port 5000
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================
+  # Git Server (Gitea)
+  # ========================================
+  gitea:
+    image: gitea/gitea:1.25
+    container_name: mlops_gitea
+    restart: always
+    environment:
+      - USER_UID=1000
+      - USER_GID=1000
+      - GITEA__database__DB_TYPE=postgres
+      - GITEA__database__HOST=postgres:5432
+      - GITEA__database__NAME=gitea
+      - GITEA__database__USER=gitea_user
+      - GITEA__database__PASSWD=gitea2024
+      - GITEA__webhook__ALLOWED_HOST_LIST=*
+      - GITEA__server__ROOT_URL=http://localhost:3000/
+      - GITEA__server__SSH_DOMAIN=localhost
+      - GITEA__server__SSH_PORT=222
+    ports:
+      - "3000:3000"
+      - "222:22"
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.5
+    volumes:
+      - gitea_data:/data
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================
+  # Container Registry (Docker Registry v2 + UI)
+  # ========================================
+  registry:
+    image: registry:2
+    container_name: mlops_registry
+    restart: always
+    ports:
+      - "5002:5000"
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.22
+    environment:
+      REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY: /data
+      REGISTRY_HTTP_HEADERS_Access-Control-Allow-Origin: "['http://localhost:8090']"
+      REGISTRY_HTTP_HEADERS_Access-Control-Allow-Methods: "['HEAD', 'GET', 'OPTIONS', 'DELETE']"
+      REGISTRY_HTTP_HEADERS_Access-Control-Allow-Headers: "['Authorization', 'Accept']"
+      REGISTRY_HTTP_HEADERS_Access-Control-Expose-Headers: "['Docker-Content-Digest']"
+      REGISTRY_HTTP_HEADERS_Access-Control-Allow-Credentials: "['true']"
+    volumes:
+      - registry_data:/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "5000"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  registry-ui:
+    image: joxit/docker-registry-ui:main
+    container_name: mlops_registry_ui
+    restart: always
+    ports:
+      - "8090:80"
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.10
+    environment:
+      - REGISTRY_TITLE=MLOps Registry
+      - REGISTRY_URL=http://localhost:5002
+      - DELETE_IMAGES=true
+      - SINGLE_REGISTRY=true
+    depends_on:
+      - registry
+
+  # ========================================
+  # CI/CD Server (Jenkins)
+  # ========================================
+  jenkins:
+    build: ./jenkins
+    image: mlops_jenkins:latest
+    container_name: mlops_jenkins
+    restart: always
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.6
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    env_file:
+      - .env
+    user: root
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/login"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ========================================
+  # MLOps App UI (Streamlit)
+  # ========================================
+  mlops-app-ui:
+    build: ./mlops-app-ui
+    image: mlops_app_ui:latest
+    container_name: mlops_app_ui
+    restart: always
+    ports:
+      - "3001:3001"
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.23
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    depends_on:
+      - mlflow
+    env_file:
+      - .env
+
+  # ========================================
+  # MLOps Platform UI (Streamlit)
+  # ========================================
+  mlops-platform-ui:
+    build: ./mlops-platform-ui
+    image: mlops_platform_ui:latest
+    container_name: mlops_platform_ui
+    restart: always
+    ports:
+      - "3002:3002"
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.24
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    depends_on:
+      - mlflow
+    env_file:
+      - .env
+
+  # ========================================
+  # Test Environment Server
+  # ========================================
+  test:
+    build: ./test
+    image: mlops_test_server:latest
+    container_name: test_server
+    hostname: test-server
+    restart: always
+    privileged: true
+    cgroup: host
+    ports:
+      - "2223:22"
+      - "8011:8011"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    tmpfs:
+      - /run
+      - /var/run
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.8
+    environment:
+      - MLFLOW_S3_ENDPOINT_URL=${MLFLOW_S3_ENDPOINT_URL}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+    env_file:
+      - .env
+
+  # ========================================
+  # Production Environment Server
+  # ========================================
+  prod:
+    build: ./prod
+    image: mlops_prod_server:latest
+    container_name: prod_server
+    hostname: prod-server
+    restart: always
+    privileged: true
+    cgroup: host
+    ports:
+      - "2222:22"
+      - "8012:8011"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    tmpfs:
+      - /run
+      - /var/run
+    networks:
+      mlops-net:
+        ipv4_address: 172.28.0.7
+    environment:
+      - MLFLOW_S3_ENDPOINT_URL=${MLFLOW_S3_ENDPOINT_URL}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+    env_file:
+      - .env

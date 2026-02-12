@@ -1,0 +1,80 @@
+pipeline {
+    agent any
+
+    environment {
+        REGISTRY = 'localhost:5002'
+        IMAGE_NAME = 'mlops-training'
+        DOCKER_NETWORK = 'mlops-infra_mlops-net'
+        
+        // Database Configuration
+        POSTGRE_DB_HOST = '172.28.0.2'
+        POSTGRE_DB_PORT = '5432'
+        POSTGRE_DB_USERNAME = 'mlops_user'
+        POSTGRE_DB_PASSWORD = 'mlops2024'
+        POSTGRE_DB_SERVICE_NAME = 'churn_db'
+        
+        // MLflow Configuration
+        MLFLOW_TRACKING_URI = 'http://172.28.0.4:5000'
+        MLFLOW_S3_ENDPOINT_URL = 'http://172.28.0.9:9000'
+        AWS_ACCESS_KEY_ID = 'mlops_key'
+        AWS_SECRET_ACCESS_KEY = 'mlops_secret'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                cleanWs()
+                checkout scm: [
+                    $class: 'GitSCM',
+                    branches: scm.branches,
+                    extensions: [
+                        [$class: 'CleanBeforeCheckout'],
+                        [$class: 'CloneOption', depth: 1, noTags: false, shallow: true]
+                    ],
+                    userRemoteConfigs: scm.userRemoteConfigs
+                ]
+            }
+        }
+
+        stage('Check Syntax') {
+            steps {
+                sh 'find src -name "*.py" -exec python3 -m py_compile {} \\;'
+            }
+        }
+
+        stage('Build Training Image') {
+            steps {
+                sh "docker build -t ${env.REGISTRY}/${env.IMAGE_NAME}:latest ."
+            }
+        }
+
+        stage('Push to Registry') {
+            steps {
+                sh "docker push ${env.REGISTRY}/${env.IMAGE_NAME}:latest"
+            }
+        }
+
+        stage('Run Training') {
+            steps {
+                script {
+                    sh """
+                        docker run --rm \
+                            --network ${env.DOCKER_NETWORK} \
+                            -e POSTGRE_DB_HOST=${env.POSTGRE_DB_HOST} \
+                            -e POSTGRE_DB_PORT=${env.POSTGRE_DB_PORT} \
+                            -e POSTGRE_DB_USERNAME=${env.POSTGRE_DB_USERNAME} \
+                            -e POSTGRE_DB_PASSWORD=${env.POSTGRE_DB_PASSWORD} \
+                            -e POSTGRE_DB_SERVICE_NAME=${env.POSTGRE_DB_SERVICE_NAME} \
+                            -e MLFLOW_TRACKING_URI=${env.MLFLOW_TRACKING_URI} \
+                            -e MLFLOW_S3_ENDPOINT_URL=${env.MLFLOW_S3_ENDPOINT_URL} \
+                            -e AWS_ACCESS_KEY_ID=${env.AWS_ACCESS_KEY_ID} \
+                            -e AWS_SECRET_ACCESS_KEY=${env.AWS_SECRET_ACCESS_KEY} \
+                            ${env.REGISTRY}/${env.IMAGE_NAME}:latest
+                    """
+                }
+            }
+        }
+
+
+    }
+}

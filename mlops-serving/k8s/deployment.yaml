@@ -1,0 +1,81 @@
+# Image is pulled from MLOps Docker Registry (172.28.0.22:5000).
+# Test server (172.28.0.8) and prod server (172.28.0.7) reach registry on same mlops-net.
+# Ensure insecure-registries includes this registry if using HTTP (e.g. minikube).
+########################################
+# FastAPI Serving
+########################################
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mlops-serving-deployment
+  labels:
+    app: mlops-serving
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mlops-serving
+  template:
+    metadata:
+      labels:
+        app: mlops-serving
+    spec:
+      hostNetwork: true
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: mlops-serving
+          image: 172.28.0.22:5000/mlops-serving-v8:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8011
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+          env:
+            - name: POSTGRE_DB_HOST
+              value: "172.28.0.2"
+            - name: POSTGRE_DB_PORT
+              value: "5432"
+            - name: POSTGRE_DB_USERNAME
+              value: "mlops_user"
+            - name: POSTGRE_DB_PASSWORD
+              value: "mlops2024"
+            - name: POSTGRE_DB_SERVICE_NAME
+              value: "churn_db"
+            - name: GOOGLE_API_KEY
+              value: "your-google-gemini-api-key"
+            - name: ROOT_PATH
+              value: "/api"
+            - name: MLFLOW_S3_ENDPOINT_URL
+              value: "http://172.28.0.9:9000"
+            - name: AWS_ACCESS_KEY_ID
+              value: "mlops_key"
+            - name: AWS_SECRET_ACCESS_KEY
+              value: "mlops_secret"
+            - name: JENKINS_URL
+              value: "http://172.28.0.6:8080"
+            - name: JENKINS_USER
+              value: "admin"
+            - name: JENKINS_TOKEN
+              value: "your-jenkins-token"  # Jenkins API token
+            - name: JENKINS_TRAINING_JOB
+              value: "mlops-ci-cd/mlops-training/main"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mlops-serving-service
+  labels:
+    app: mlops-serving
+spec:
+  type: NodePort
+  selector:
+    app: mlops-serving
+  ports:
+    - port: 8011
+      targetPort: 8011
+      nodePort: 30811
+      protocol: TCP

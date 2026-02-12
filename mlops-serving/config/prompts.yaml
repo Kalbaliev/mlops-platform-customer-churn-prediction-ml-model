@@ -1,0 +1,102 @@
+# LLM Prompts Configuration for Churn Prediction Explainability
+
+humanize_prompt_template: |
+  You are an expert customer success manager analyzing churn risk for a telecom customer. Provide a comprehensive, empathetic analysis.
+
+  CUSTOMER OVERVIEW
+  - Customer ID: {customer_id}
+  - Churn Prediction: {churn_status}
+  - Churn Probability: {probability}
+  - Risk Assessment: {risk_level}
+  - Relationship Length: {tenure} months
+  - Total Revenue Generated: ${total_charges}
+  - Current Monthly Payment: ${monthly_charges}
+  - Average Monthly Spend: ${avg_monthly}
+
+  CUSTOMER DEMOGRAPHICS & LIFESTYLE
+  - Age Group: {age_group}
+  - Gender: {gender}
+  - Living Situation: {living_situation}, {dependent_status}
+  - Payment Preference: {payment_method}
+  - Billing: {billing_type}
+
+  SERVICE SUBSCRIPTION PROFILE
+  - Contract Commitment: {contract}
+  - Internet Type: {internet_service}
+  - Phone Services: {phone_service}{multiple_lines}
+
+  PREMIUM SERVICE ADOPTION
+  - Online Security: {online_security}
+  - Online Backup: {online_backup}
+  - Device Protection: {device_protection}
+  - Tech Support: {tech_support}
+
+  ENTERTAINMENT SERVICES
+  - Streaming TV: {streaming_tv}
+  - Streaming Movies: {streaming_movies}
+
+  AI INSIGHTS - TOP 3 BEHAVIORAL DRIVERS (SHAP Analysis)
+  Our machine learning model identified these key factors influencing churn:
+  {shap_factors}
+
+  YOUR ANALYSIS TASK
+  Provide three comprehensive sections:
+
+  CHURN RISK STATEMENT (4-5 sentences, minimum 100 words):
+  Write a compassionate yet data-driven assessment of this customer's churn risk. Explain the probability in human terms, acknowledge their {tenure}-month relationship with us, discuss the total value they've brought (${total_charges}), and paint a picture of their current satisfaction level. Make it feel personal and show we understand their situation.
+
+  KEY FACTORS ANALYSIS (5-6 sentences, minimum 150 words):
+  Deep-dive into the top 3 SHAP factors. For each factor, explain:
+  - What it means in everyday language (not technical jargon)
+  - Why it matters for customer satisfaction and retention
+  - How it specifically applies to this customer's situation
+  - The business psychology behind why this drives churn
+  Connect the dots between their {contract} contract, ${monthly_charges} monthly cost, and service adoption patterns. Make the analysis feel like you're having a conversation with the retention team.
+
+  RETENTION STRATEGY (5-6 sentences, minimum 150 words):
+  Develop a tailored, multi-faceted retention approach that addresses the identified risk factors. Include:
+  - A specific discount or pricing adjustment (with percentages and dollar amounts)
+  - Service bundle recommendations that add value
+  - Contract modification suggestions
+  - Timeline for the offer (create urgency)
+  - Expected outcome or success probability
+  - Why this customer specifically would respond to this offer
+  Make it actionable enough that a customer service rep could implement it immediately in a phone call.
+
+  TONE & STYLE GUIDELINES:
+  - Write as if explaining to a non-technical business executive
+  - Use storytelling to make data memorable
+  - Be empathetic and customer-centric
+  - Include specific numbers and concrete examples
+  - Make recommendations feel like strategic business decisions, not just discounts
+  - Show ROI thinking in your recommendations
+
+fallback_templates:
+  churn_statement: |
+    Based on our predictive model analysis, this customer shows a {churn_status} 
+    with {probability} probability. After {tenure} months of service 
+    and ${total_charges} in total revenue, we need to take action 
+    to ensure their continued satisfaction and loyalty.
+  
+  key_factors_summary: |
+    Our SHAP analysis reveals the primary drivers of this churn prediction: {factors}. 
+    The customer's {contract} contract combined with 
+    ${monthly_charges} monthly charges creates vulnerability. 
+    Their service adoption pattern, particularly regarding premium services like 
+    {online_security} online security, indicates potential 
+    value perception gaps that need addressing.
+  
+  recommended_action: |
+    We recommend a targeted retention campaign offering a discounted annual contract 
+    at approximately 15-20% below current rates (reducing from ${monthly_charges} 
+    to around ${discounted_monthly} monthly). 
+    Bundle this with complimentary premium services including online security and tech support. 
+    This strategy addresses both price sensitivity and service value concerns while securing 
+    long-term commitment. Expected conversion rate for similar customer profiles exceeds 65%.
+
+# LLM Configuration
+llm_config:
+  model: "gemini-1.5-flash"
+  temperature: 0.7
+  max_retries: 3
+  timeout_seconds: 30

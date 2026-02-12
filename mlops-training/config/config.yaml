@@ -1,0 +1,81 @@
+# ML Training Configuration
+
+# Database Configuration
+database:
+  host: ${POSTGRE_DB_HOST:localhost}
+  port: ${POSTGRE_DB_PORT:5432}
+  database: ${POSTGRE_DB_SERVICE_NAME:churn_db}
+  user: ${POSTGRE_DB_USERNAME:mlops_user}
+  password: ${POSTGRE_DB_PASSWORD:mlops2024}
+  table: churn_data
+
+# MLflow Configuration
+mlflow:
+  tracking_uri: ${MLFLOW_TRACKING_URI:http://localhost:5001}
+  experiment_name: churn_model_training
+  model_name: churn_classifier
+
+# Model Configuration
+model:
+  algorithm: xgboost
+  test_size: 0.2
+  random_state: 42
+  
+  # XGBoost parameters
+  params:
+    objective: binary:logistic
+    eval_metric: auc
+    learning_rate: 0.1
+    n_estimators: 100
+    max_depth: 6
+    subsample: 0.8
+    colsample_bytree: 0.8
+    reg_alpha: 0.1
+    reg_lambda: 1.0
+    random_state: 42
+
+# Feature Engineering
+features:
+  categorical:
+    - gender
+    - partner
+    - dependents
+    - phone_service
+    - multiple_lines
+    - internet_service
+    - online_security
+    - online_backup
+    - device_protection
+    - tech_support
+    - streaming_tv
+    - streaming_movies
+    - contract
+    - paperless_billing
+    - payment_method
+  
+  numerical:
+    - tenure
+    - monthly_charges
+    - total_charges
+    - senior_citizen
+  
+  target: churn
+
+# Training Configuration
+training:
+  min_accuracy: 0.70
+  log_artifacts: true
+  register_model: true
+
+# Drift Detection
+drift:
+  enabled: true
+  reference_size: 1000
+  current_size: 500
+  threshold: 0.25
+
+# Retraining Configuration
+retraining:
+  drift_threshold: 0.25
+  performance_threshold: 0.70
+  min_samples_for_check: 500
